@@ -35,6 +35,10 @@
 
   // تنقّل آمن: في المتصفح = انتقال عادي، وفي التطبيق = يمرّ عبر موجّه التبويبات
   window.royalNavigate = function (url) {
+    // [موحَّد] التطبيق الأصلي: هو من يقرّر أي صفحة تبقى في الـ WebView وأيها واجهة أصلية
+    if (inApp && window.RoyalNative && window.RoyalNative.route) {
+      try { if (window.RoyalNative.route(new URL(url, location.href).href)) return; } catch (e) {}
+    }
     if (inApp && host) {
       try { if (host.route(new URL(url, location.href).href, window.name || '')) return; } catch (e) {}
     }
@@ -44,6 +48,36 @@
 
   var root = document.documentElement;
   root.classList.add('in-app');
+
+  // [موحَّد] مظهر التطبيق: ملف تنسيق مخصّص + لون التمييز/الوضع من إعدادات التطبيق الأصلي
+  (function () {
+    var base = (document.currentScript && document.currentScript.src) ? document.currentScript.src.replace(/[^\/]*$/, '') : '';
+    try {
+      var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = (base || '') + 'app-skin.css';
+      (document.head || root).appendChild(l);
+    } catch (e) {}
+    try {
+      if (window.RoyalNative && window.RoyalNative.getTheme) {
+        var t = JSON.parse(window.RoyalNative.getTheme() || '{}');
+        if (t.accent) root.style.setProperty('--app-accent', t.accent);
+        root.classList.toggle('app-dark', !!t.dark);
+      }
+    } catch (e) {}
+  })();
+
+  // [موحَّد] روابط الصفحات التي صارت واجهات أصلية تُسلَّم للتطبيق بدل فتحها داخل الـ WebView
+  document.addEventListener('click', function (e) {
+    if (!(window.RoyalNative && window.RoyalNative.route)) return;
+    var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+    if (!a || a.hasAttribute('download')) return;
+    var href = a.getAttribute('href');
+    if (!href || href.charAt(0) === '#' || /^(javascript|blob|data|mailto|tel):/i.test(href)) return;
+    try {
+      var abs = new URL(href, location.href);
+      if (abs.origin !== location.origin) return;
+      if (window.RoyalNative.route(abs.href)) e.preventDefault();
+    } catch (err) {}
+  }, true);
 
   // إخفاء ما يخصّ المتصفح: شريط الحساب/الدخول، أزرار الرئيسية/الدخول في عارض المشاركة، جرس الإشعارات في الملف الشخصي
   var st = document.createElement('style');

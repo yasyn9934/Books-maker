@@ -20,6 +20,12 @@ let currentUser = JSON.parse(localStorage.getItem('royal_user')) || {
     username: 'زائر'
 };
 
+// [موحَّد] unified-auth.js يحدّث royal_user (الرمز الحديث، الرتبة، الصورة…): نعكسه على currentUser
+window.addEventListener('royal-user-updated', function () {
+    try { currentUser = JSON.parse(localStorage.getItem('royal_user')) || { role: 'guest', id: 'guest_tmp', username: 'زائر' }; } catch (e) {}
+    if (typeof updateUserCard === 'function') { try { updateUserCard(); } catch (e) {} }
+});
+
 // ─── [FIX] علم لمنع تكرار المزامنة في نفس الجلسة ─────────────────────────────
 let _syncInProgress = false;
 let _syncedThisSession = false;
@@ -89,6 +95,7 @@ function logoutUser() {
         : "هل أنت متأكد من تسجيل الخروج؟";
 
     if (confirm(msg)) {
+        try { if (window.royalAuth) window.royalAuth.signOut(); } catch (e) {}
         // مسح كل البيانات الشخصية عند الخروج
         const keysToRemove = [
             'royal_user', 'royal_books_list', 'royal_categories_list',

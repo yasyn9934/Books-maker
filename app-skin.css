@@ -1,0 +1,17 @@
+/* app-skin.css — مظهر الصفحات داخل التطبيق (يُحمَّل من app-bridge.js عند in-app فقط).
+ * الموقع في المتصفح لا يتأثر إطلاقاً. هنا نجعل صفحات الـ WebView (المحرر، عارض المشاركة، الإدارة)
+ * تبدو كجزء من التطبيق الأصلي: أسطح مسطحة، حواف مستديرة كبيرة، أهداف لمس أكبر، بلا ظلال المتصفح. */
+:root.in-app { --app-accent: #c9a227; -webkit-tap-highlight-color: transparent; }
+.in-app body { overscroll-behavior-y: contain; -webkit-user-select: auto; padding-bottom: env(safe-area-inset-bottom); }
+.in-app button, .in-app .btn, .in-app input[type=button], .in-app select { min-height: 44px; border-radius: 14px; touch-action: manipulation; }
+.in-app input[type=text], .in-app input[type=email], .in-app input[type=password], .in-app input[type=search], .in-app input[type=number], .in-app textarea { border-radius: 14px; font-size: 16px; }
+.in-app ::-webkit-scrollbar { display: none; }
+.in-app .btn-primary, .in-app button.primary { background: var(--app-accent) !important; border-color: var(--app-accent) !important; color: #111 !important; }
+.in-app a { -webkit-touch-callout: none; }
+/* مساحة الجهاز: لا شيء تحت شريط الحالة */
+.in-app header, .in-app .top-bar, .in-app #mainHeader { padding-top: max(env(safe-area-inset-top), 0px); }
+/* تخفيف الزخارف الثقيلة على الأجهزة الضعيفة */
+.in-app * { scroll-behavior: auto !important; }
+.in-app.app-dark { color-scheme: dark; }
+/* ما يخصّ التصفح فقط: الواجهات الأصلية تغني عنه */
+.in-app .site-footer, .in-app .install-banner, .in-app .back-to-home { display: none !important; }

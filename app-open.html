@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>جاري الفتح…</title>
+<style>body{background:#0d0c09;color:#c9a227;font-family:serif;text-align:center;padding-top:32vh;font-size:20px}</style>
+<script src="firebase-config.js"></script><script src="app-bridge.js"></script><script src="unified-auth.js"></script>
+</head><body>جاري فتح المحرر…
+<script>
+/* app-open.html — جسر فتح الكتاب في المحرر من التطبيق الأصلي.
+ * التطبيق يجلب الكتاب كاملاً من درايف ويسلّمه عبر RoyalNative.takePendingBook()، وهنا نملأ مفاتيح localStorage
+ * بالطريقة نفسها التي يستعملها index.html (openBook/createNewBook) ثم ننتقل إلى editor.html. */
+(function () {
+  function split(book) {
+    var light = Object.assign({}, book), cover = light.cover || light.coverImg || '';
+    delete light.cover; delete light.coverImg; delete light.cardImage; delete light._light;
+    var media = { frameGeneral: null, framePages: {}, chapterGeneral: null, chapterCustom: {} };
+    if (light.frames) { var f = JSON.parse(JSON.stringify(light.frames));
+      if (f.general && f.general.imageData) { media.frameGeneral = f.general.imageData; f.general.imageData = null; f.general.hasImage = true; }
+      for (var p in (f.pages || {})) if (f.pages[p].imageData) { media.framePages[p] = f.pages[p].imageData; f.pages[p].imageData = null; f.pages[p].hasImage = true; }
+      light.frames = f; }
+    if (light.chapterFmt) { var c = JSON.parse(JSON.stringify(light.chapterFmt));
+      if (c.general && c.general.frameImage) { media.chapterGeneral = c.general.frameImage; c.general.frameImage = null; c.general.hasImage = true; }
+      for (var k in (c.chapters || {})) if (c.chapters[k].frameImage) { media.chapterCustom[k] = c.chapters[k].frameImage; c.chapters[k].frameImage = null; c.chapters[k].hasImage = true; }
+      light.chapterFmt = c; }
+    return { light: light, cover: cover, media: media };
+  }
+  try {
+    ['bookData', 'bookData_cover', 'bookData_frameMedia'].forEach(function (k) { localStorage.removeItem(k); });
+    var raw = window.RoyalNative && RoyalNative.takePendingBook ? RoyalNative.takePendingBook() : '';
+    if (raw) {
+      var s = split(JSON.parse(raw));
+      localStorage.setItem('bookData', JSON.stringify(s.light));
+      localStorage.setItem('bookData_cover', JSON.stringify({ cover: s.cover }));
+      localStorage.setItem('bookData_frameMedia', JSON.stringify(s.media));
+    }
+  } catch (e) { console.warn(e); }
+  location.replace('editor.html');
+})();
+</script></body></html>
