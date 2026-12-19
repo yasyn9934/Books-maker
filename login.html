@@ -105,6 +105,7 @@
         <input type="email"    id="loginEmail" placeholder="البريد الإلكتروني">
         <input type="password" id="loginPass"  placeholder="كلمة المرور">
         <button class="btn btn-primary" id="btnLogin" onclick="login()">تسجيل الدخول</button>
+        <button class="switch-link" onclick="forgotPassword()">نسيت كلمة المرور؟</button>
         <button class="switch-link" onclick="switchForm('registerForm', 'إنشاء حساب جديد')">
             ليس لديك حساب؟ سجل الآن مجاناً
         </button>
@@ -131,23 +132,9 @@
         <!-- البريد وكلمة المرور -->
         <input type="email"    id="regEmail" placeholder="البريد الإلكتروني الحقيقي">
         <input type="password" id="regPass"  placeholder="كلمة المرور">
-        <button class="btn btn-primary" id="btnRegister" onclick="requestOTP()">إرسال رمز التحقق</button>
+        <button class="btn btn-primary" id="btnRegister" onclick="registerAccount()">إنشاء الحساب</button>
         <button class="switch-link" onclick="switchForm('loginForm', 'تسجيل الدخول')">
             لديك حساب بالفعل؟ سجل دخولك
-        </button>
-    </div>
-
-    <!-- نموذج OTP -->
-    <div id="otpForm" class="form-section">
-        <p style="color:var(--rt-a2,#b8860b);font-size:12pt">
-            تم إرسال رمز مكون من 6 أرقام إلى بريدك.
-            (قد تجده في الرسائل غير المرغوب فيها Spam).
-        </p>
-        <input type="text" id="otpCode" placeholder="أدخل الرمز هنا"
-               style="text-align:center;letter-spacing:5px;font-weight:bold">
-        <button class="btn btn-primary" id="btnVerify" onclick="verifyOTP()">تأكيد وإنشاء الحساب</button>
-        <button class="switch-link" onclick="switchForm('registerForm', 'إنشاء حساب جديد')">
-            تعديل الإيميل
         </button>
     </div>
 
@@ -161,7 +148,9 @@
 </div>
 
 <script src="royal-theme.js"></script>
+<script src="firebase-config.js"></script>
 <script src="app-bridge.js"></script>
+<script src="unified-auth.js"></script>
 <script>
     const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzVIL8_9oYVEfAIvIlzcQjz9SV1SR2Fni0k2Euo__92mtERHfiPJHnoxQKSkvYM5lB6/exec";
     const INDEX_PAGE = './';
@@ -209,118 +198,92 @@
         document.getElementById('syncIndicator').style.display = visible ? 'block' : 'none';
     }
 
-    // ── 1. طلب OTP ─────────────────────────────────────────
-    async function requestOTP() {
+    // ── الحسابات الآن عبر Firebase (حساب واحد للموقع والتطبيق) ─────────────
+    const LEGACY_CODES = ['auth/user-not-found', 'auth/invalid-credential', 'auth/wrong-password', 'auth/invalid-login-credentials'];
+
+    async function registerAccount() {
         const username    = document.getElementById('regUser').value.trim();
         const accountName = document.getElementById('regAccountName').value.trim().toLowerCase();
         const email       = document.getElementById('regEmail').value.trim();
         const password    = document.getElementById('regPass').value;
         const btn         = document.getElementById('btnRegister');
 
-        if (!username || !email || !password)
-            return showStatus("يرجى تعبئة جميع الحقول المطلوبة", "red");
-        if (!accountName)
-            return showStatus("يرجى إدخال اسم الحساب (AccountName)", "red");
-        if (!/^[a-zA-Z0-9_]+$/.test(accountName))
-            return showStatus("اسم الحساب: أحرف إنجليزية وأرقام و _ فقط", "red");
-        if (accountName.length < 3)
-            return showStatus("اسم الحساب يجب أن يكون 3 أحرف على الأقل", "red");
-
-        tempRegData = { email, username, accountName, password, photo: regPhotoBase64 };
-        btn.innerText = "جاري الإرسال..."; btn.disabled = true;
-        showStatus("نرسل الرمز إلى بريدك...", "blue");
-
-        try {
-            const res  = await fetch(SCRIPT_URL, {
-                method: 'POST',
-                body: JSON.stringify({ action: "send_otp", email, username, accountName })
-            });
-            const data = await res.json();
-            if (data.success) {
-                switchForm('otpForm', 'أدخل رمز التحقق');
-                showStatus("تم إرسال الرمز بنجاح!", "green");
-            } else {
-                showStatus(data.message, "red");
-            }
-        } catch {
-            showStatus("خطأ في الاتصال بالخادم", "red");
-        }
-        btn.innerText = "إرسال رمز التحقق"; btn.disabled = false;
-    }
-
-    // ── 2. التحقق من OTP وإنشاء الحساب ────────────────────
-    async function verifyOTP() {
-        const otp = document.getElementById('otpCode').value.trim();
-        const btn = document.getElementById('btnVerify');
-
-        if (!otp) return showStatus("يرجى إدخال الرمز", "red");
+        if (!username || !email || !password) return showStatus("يرجى تعبئة جميع الحقول المطلوبة", "red");
+        if (!accountName) return showStatus("يرجى إدخال اسم الحساب (AccountName)", "red");
+        if (!/^[a-z0-9_]{3,20}$/.test(accountName)) return showStatus("اسم الحساب: 3 إلى 20 حرفاً إنجليزياً صغيراً أو رقماً أو _", "red");
+        if (password.length < 8) return showStatus("كلمة المرور 8 أحرف على الأقل", "red");
 
         btn.innerText = "جاري الإنشاء..."; btn.disabled = true;
-
+        let fbUser = null;
         try {
-            const res  = await fetch(SCRIPT_URL, {
-                method: 'POST',
-                body: JSON.stringify({
-                    action:      "verify_and_register",
-                    email:       tempRegData.email,
-                    username:    tempRegData.username,
-                    accountName: tempRegData.accountName,
-                    password:    tempRegData.password,
-                    photo:       tempRegData.photo || '',
-                    otp
-                })
-            });
-            const data = await res.json();
-
-            if (data.success) {
-                localStorage.setItem('royal_user', JSON.stringify(data.user));
-                showStatus("تم إنشاء الحساب بنجاح! جاري التحويل...", "green");
-
-                // [FIX] مزامنة أولية بعد التسجيل (ترفع أي بيانات زائر موجودة)
-                await syncLibrary(data.user.id, data.user.username, data.user.token);
-                setTimeout(() => royalNavigate(INDEX_PAGE), 1200);
-            } else {
-                showStatus(data.message, "red");
-            }
-        } catch {
-            showStatus("خطأ في الاتصال بالخادم", "red");
+            const chk = await royalApi('check_account_name', { accountName });
+            if (!chk.success || !chk.available) throw { message: "اسم الحساب '" + accountName + "' محجوز. اختر اسماً آخر." };
+            const cred = await royalAuth.signUp(email, password);
+            fbUser = cred.user;
+            await fbUser.getIdToken(true);
+            await royalAuth.adopt(fbUser);
+            const r = await royalApi('register_profile', { userId: fbUser.uid, username, accountName, photo: regPhotoBase64 || '' });
+            if (!r.success) { try { await fbUser.delete(); } catch (_) {} localStorage.removeItem('royal_user'); throw { message: r.message }; }
+            try { fbUser.sendEmailVerification(); } catch (_) {}
+            await royalAuth.adopt(fbUser);
+            showStatus("تم إنشاء الحساب بنجاح! جاري التحويل...", "green");
+            const u = JSON.parse(localStorage.getItem('royal_user'));
+            await syncLibrary(u.id, u.username, u.token);
+            setTimeout(() => royalNavigate(INDEX_PAGE), 900);
+        } catch (e) {
+            showStatus(royalAuthMessage(e), "red");
         }
-        btn.innerText = "تأكيد وإنشاء الحساب"; btn.disabled = false;
+        btn.innerText = "إنشاء الحساب"; btn.disabled = false;
     }
 
-    // ── 3. تسجيل الدخول ────────────────────────────────────
     async function login() {
         const email    = document.getElementById('loginEmail').value.trim();
         const password = document.getElementById('loginPass').value;
         const btn      = document.getElementById('btnLogin');
-
-        if (!email || !password)
-            return showStatus("أدخل الإيميل وكلمة المرور", "red");
+        if (!email || !password) return showStatus("أدخل الإيميل وكلمة المرور", "red");
 
         btn.innerText = "جاري الدخول..."; btn.disabled = true;
         showStatus("جاري التحقق من البيانات...", "blue");
-
         try {
-            const res  = await fetch(SCRIPT_URL, {
-                method: 'POST',
-                body: JSON.stringify({ action: "login", email, password })
-            });
-            const data = await res.json();
-
-            if (data.success) {
-                localStorage.setItem('royal_user', JSON.stringify(data.user));
-                showStatus("تم الدخول!", "green");
-
-                // [FIX] مزامنة ذكية: دمج المحلي والسحابة وأخذ الأحدث
-                await syncLibrary(data.user.id, data.user.username, data.user.token);
-                royalNavigate(INDEX_PAGE);
-            } else {
-                showStatus(data.message, "red");
+            let user;
+            try {
+                user = (await royalAuth.signIn(email, password)).user;
+            } catch (e) {
+                if (LEGACY_CODES.indexOf(e.code) < 0) throw e;
+                user = await tryLegacyMigration(email, password, e);
             }
-        } catch {
-            showStatus("خطأ في الاتصال", "red");
+            const prof = await royalAuth.adopt(user);
+            showStatus("تم الدخول!", "green");
+            await syncLibrary(prof.id, prof.username, prof.token);
+            // حساب أُنشئ من التطبيق ولم يُكمل اسم الحساب بعد
+            if (!prof.accountName) { royalNavigate('edit-account.html'); return; }
+            royalNavigate(INDEX_PAGE);
+        } catch (e) {
+            showStatus(royalAuthMessage(e), "red");
         }
         btn.innerText = "تسجيل الدخول"; btn.disabled = false;
+    }
+
+    /** حساب قديم (قبل Firebase): نتحقق من كلمة مروره القديمة، ثم ننشئ حسابه في Firebase وننقل بياناته */
+    async function tryLegacyMigration(email, password, originalError) {
+        showStatus("جاري ترحيل حسابك القديم إلى النظام الجديد...", "blue");
+        const lg = await royalApi('legacy_login', { email, password });
+        if (!lg.success) throw originalError;
+        let cred;
+        try { cred = await royalAuth.signUp(email, password); }
+        catch (e) { if (e.code === 'auth/email-already-in-use') throw { message: 'لهذا البريد حساب جديد بكلمة مرور مختلفة. استعمل «نسيت كلمة المرور».' }; throw e; }
+        await royalAuth.adopt(cred.user);
+        const r = await royalApi('link_legacy', { userId: cred.user.uid, ticket: lg.ticket });
+        if (!r.success) { throw { message: r.message || 'تعذّر ربط الحساب القديم' }; }
+        showStatus("تم ترحيل حسابك وبياناتك ✔", "green");
+        return cred.user;
+    }
+
+    async function forgotPassword() {
+        const email = document.getElementById('loginEmail').value.trim();
+        if (!email) return showStatus("اكتب بريدك في الخانة أولاً ثم اضغط «نسيت كلمة المرور»", "red");
+        try { await royalAuth.reset(email); showStatus("أُرسل رابط الاستعادة إلى بريدك (تفقّد Spam أيضاً).", "green"); }
+        catch (e) { showStatus(royalAuthMessage(e), "red"); }
     }
 
     // ── [FIX] دالة المزامنة الذكية ─────────────────────────

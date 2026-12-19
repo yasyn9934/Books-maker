@@ -1,6 +1,6 @@
 // sw.js — الإصدار v6
 
-const CACHE_NAME = 'royal-book-v14';
+const CACHE_NAME = 'royal-book-v15';
 
 const urlsToCache = [
   'index.html',
@@ -13,6 +13,10 @@ const urlsToCache = [
   'plugins.js',
   'sanitize.js',
   'app-bridge.js',
+  'app-open.html',
+  'firebase-config.js',
+  'unified-auth.js',
+  'app-skin.css',
   'royal-theme.js',
   'app-settings.html',
   'app-notifications.html',
