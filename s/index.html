@@ -8,7 +8,9 @@
     <script src="../royal-find.js"></script>
 <script src="../royal-progress.js"></script>
 <script src="../royal-theme.js"></script>
+<script src="../firebase-config.js"></script>
 <script src="../app-bridge.js"></script>
+<script src="../unified-auth.js"></script>
 <script src="../sanitize.js"></script>
 <script>
         (function () {
@@ -260,10 +262,10 @@
         }
         .error-container h2 { color: #d32f2f; margin-bottom: 10px; }
 
-        @media (max-width: 250mm) {
-            #book-container { width: 100%; }
-            .page-wrapper { width: 100%; }
-        }
+        /* الصفحة تبقى بأبعادها الحقيقية وتُلاءم عرض الشاشة بخاصية zoom (scaleBookPages) */
+        #content-viewer { overflow: auto; }
+        body:not(.interactive-mode) #book-container { width: 100%; max-width: none; align-items: center; margin: 0; }
+        body:not(.interactive-mode) .page-wrapper { flex: none; transform: none !important; margin-bottom: 0 !important; }
 
 
         /* ============================================================
@@ -996,34 +998,13 @@
         const viewer = document.getElementById('content-viewer');
         const pages  = document.querySelectorAll('.page-wrapper');
         if (!pages.length || !viewer) return;
-
-        // العرض المتاح = عرض المشاهد ناقص padding (20px كل جانب)
-        const availW = viewer.clientWidth - 40;
-
-        // نُعيد الـ transform أولاً لنحسب العرض الطبيعي
-        pages.forEach(p => { p.style.transform = ''; p.style.marginBottom = ''; });
-        const container = document.getElementById('book-container');
-        if (container) container.style.gap = '';
-
+        pages.forEach(p => { p.style.zoom = ''; });
         const pageW = pages[0].offsetWidth;
         if (pageW <= 0) return;
-
-        const scale = Math.min(1, availW / pageW);
-
-        if (scale >= 0.999) return; // لا حاجة للتحجيم
-
-        pages.forEach(p => {
-            const naturalH = p.offsetHeight;
-            p.style.transform       = `scale(${scale})`;
-            p.style.transformOrigin = 'top center';
-            // نُزيل الفراغ الناتج: الارتفاع بعد التحجيم = naturalH * scale
-            // الفرق = naturalH * (1 - scale) → نُزيله من margin-bottom
-            const gap = naturalH * (1 - scale);
-            p.style.marginBottom = `-${gap - 20}px`;
-        });
-
-        // تقليل gap بين الصفحات بنسبة التحجيم
-        if (container) container.style.gap = `${Math.max(8, 30 * scale)}px`;
+        const z = Math.max(0.1, Math.min(1.5, (viewer.clientWidth - 16) / pageW));
+        pages.forEach(p => { p.style.zoom = z; });
+        const container = document.getElementById('book-container');
+        if (container) container.style.gap = Math.max(8, 24 * Math.min(1, z)) + 'px';
     }
 
     // ── ضبط مقياس الكتاب ──
