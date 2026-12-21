@@ -1,0 +1,936 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>قارئ الكتاب</title>
+    <!-- ══ توجيه فوري لروابط التعليقات والردود — قبل أي مورد ══ -->
+    <script src="./royal-find.js"></script>
+<script src="./royal-progress.js"></script>
+<script src="./royal-theme.js"></script>
+<script src="./app-bridge.js"></script>
+<script src="./sanitize.js"></script>
+<script>
+        (function () {
+            var p   = new URLSearchParams(window.location.search);
+            var sid = p.get('id');
+            var cmt = p.get('comment');
+            var rpl = p.get('reply');
+            if (sid && cmt !== null) {
+                var dest = 'comments.html?id=' + encodeURIComponent(sid)
+                         + '&comment='         + encodeURIComponent(cmt);
+                if (rpl !== null) dest += '&reply=' + encodeURIComponent(rpl);
+                window.location.replace(dest);
+            }
+        })();
+    </script>
+    <script src="./plugins.js"></script>
+    
+
+    <!-- تهيئة RoyalFeatures بنفس طريقة editor.html -->
+    <script>
+        let currentSiteFeatures = {};
+        document.addEventListener("DOMContentLoaded", function() {
+            if (typeof RoyalFeatures !== 'undefined') {
+                for(let f in RoyalFeatures) {
+                    currentSiteFeatures[f] = { css: RoyalFeatures[f].css, execute: RoyalFeatures[f].execute.toString() };
+                }
+                injectDynamicStyles(RoyalFeatures);
+            }
+        });
+
+        function injectDynamicStyles(featuresObj) {
+            let oldStyle = document.getElementById('dynamic-royal-styles');
+            if(oldStyle) oldStyle.remove();
+            let dynamicStyles = document.createElement('style');
+            dynamicStyles.id = 'dynamic-royal-styles';
+            for (let feature in featuresObj) {
+                if (featuresObj[feature].css) dynamicStyles.innerHTML += `/* ${feature} */\n` + featuresObj[feature].css + "\n";
+            }
+            document.head.appendChild(dynamicStyles);
+        }
+    </script>
+
+    <style>
+        @font-face { font-family: 'Amiri'; src: url('../fonts/Amiri-Regular.ttf') format('truetype'); font-weight: normal; font-style: normal; }
+        @font-face { font-family: 'Aref Ruqaa'; src: url('../fonts/ArefRuqaa-Bold.ttf') format('truetype'); font-weight: normal; font-style: normal; }
+
+        :root {
+            --royal-gold: var(--rt-a2,#b8860b);
+            --royal-green: var(--rt-a1,#6b8e23);
+            --bg-color: #f4f6f8;
+            --text-color: #333;
+            --topbar-bg: #fff;
+            /* متغيرات الصفحات (من editor.html) */
+            --global-page-bg: #FFFDD0;
+            --global-font-size: 20pt;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+
+        body {
+            user-select:none;-webkit-user-select:none;font-family: 'Amiri', serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        /* ===== شريط العلوي ===== */
+        .top-bar {
+            height: 60px;
+            background: var(--topbar-bg);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0 20px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            z-index: 1000;
+            flex-shrink: 0;
+        }
+
+        .top-bar-right, .top-bar-left {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+
+        .top-btn {
+            padding: 8px 15px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-family: 'Amiri', serif;
+            font-size: 12pt;
+            transition: 0.3s;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            background: #f0f0f0;
+            color: #333;
+        }
+
+        .top-btn:hover { background: #e0e0e0; }
+        .top-btn.primary { background: var(--royal-green); color: white; }
+        .top-btn.gold { background: var(--royal-gold); color: white; }
+
+        /* ===== منطقة العرض ===== */
+        #content-viewer {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px;
+            background: #525659; /* خلفية داكنة بأسلوب PDF Viewer */
+            /* لا نستخدم display:flex هنا لأنه يتسبب في ضغط الصفحات عبر align-items:stretch */
+        }
+
+        #book-container {
+            display: flex;
+            flex-direction: column;
+            gap: 30px;
+            width: 250mm;
+            max-width: 100%; /* لا يتجاوز عرض الشاشة */
+            margin: 0 auto;
+        }
+
+        /* ===== وضع التطبيق التفاعلي ===== */
+        body.interactive-mode #content-viewer {
+            background: var(--bg-color);
+            padding: 0;
+            overflow: hidden;
+        }
+
+        body.interactive-mode #book-container {
+            width: 100%;
+            max-width: 100%;
+            gap: 0;
+        }
+
+        #interactive-frame {
+            width: 100%;
+            height: calc(100vh - 60px);
+            border: none;
+            display: block;
+        }
+
+        /* ===== أنماط صفحات الكتاب (منقولة من editor.html) ===== */
+        @page { size: 250mm 353mm; margin: 0; }
+
+        .page-wrapper {
+            width: 250mm;
+            height: 353mm;
+            position: relative;
+            overflow: hidden;
+            background-color: var(--global-page-bg) !important;
+            page-break-after: always;
+            box-shadow: 0 0 20px rgba(0,0,0,0.08);
+            box-sizing: border-box;
+        }
+
+        .page-header {
+            position: absolute;
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            padding: 0 35mm;
+            font-size: 14pt;
+            color: #4a3f35;
+            font-family: 'Amiri';
+            font-weight: bold;
+            z-index: 10;
+        }
+
+        .style-islamic .page-header { top: 6mm; }
+        .style-classic .page-header { top: 5mm; }
+        .style-floral  .page-header { top: 7mm; }
+        .style-royal   .page-header { top: 8mm; }
+        .style-minimal .page-header { top: 5mm; }
+        .style-clean   .page-header { top: 10mm; }
+
+        .content-body {
+            position: absolute;
+            top: 42mm;
+            bottom: 25mm;
+            left: 35mm;
+            right: 35mm;
+            font-size: var(--global-font-size);
+            line-height: 2.2;
+            z-index: 2;
+            overflow: hidden;
+        }
+
+        .cover-page { background-size: cover; background-position: center; }
+        .cover-page .content-body {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+        }
+
+        .toc-link {
+            text-decoration: none;
+            color: inherit;
+            display: flex;
+            justify-content: space-between;
+            width: 100%;
+            transition: color 0.2s;
+            cursor: pointer;
+        }
+        .toc-link:hover { color: var(--rt-a2,#b8860b); background-color: rgba(184, 134, 11, 0.05); }
+
+        /* ===== حالة التحميل ===== */
+        #loading-overlay {
+            position: fixed;
+            inset: 0;
+            background: white;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 2000;
+            font-size: 18pt;
+        }
+
+        .spinner {
+            width: 50px;
+            height: 50px;
+            border: 5px solid #f3f3f3;
+            border-top: 5px solid var(--royal-gold);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-bottom: 20px;
+        }
+
+        @keyframes spin {
+            0%   { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        /* ===== حالة الخطأ ===== */
+        .error-container {
+            text-align: center;
+            padding: 50px;
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+        }
+        .error-container h2 { color: #d32f2f; margin-bottom: 10px; }
+
+        /* [قارئ التطبيق] الصفحة تبقى بأبعادها الحقيقية 250×353mm وتُصغَّر بالتحويل (scaleBookPages) لتناسب الجوال */
+
+
+        /* ============================================================
+           RESPONSIVE DESIGN — index.html
+           ============================================================ */
+
+        :root {
+            --topbar-h: 60px;   /* قيمة افتراضية، تُحدَّث بـ JS */
+        }
+
+        /* ---- شريط التنقل العلوي ---- */
+        .top-bar-center {
+            font-family: 'Aref Ruqaa', serif;
+            font-size: 16pt;
+            color: var(--royal-green);
+            flex: 1;
+            text-align: center;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            padding: 0 8px;
+        }
+
+        /* ---- تحجيم صفحات الكتاب ---- */
+        .page-wrapper {
+            transform-origin: top center;
+            transition: transform .15s ease;
+        }
+
+        /* ============ تابلت: 601px – 960px ============ */
+        @media (max-width: 960px) {
+            .top-btn { font-size: 11pt; padding: 7px 10px; }
+            .top-bar-center { font-size: 14pt !important; }
+        }
+
+        /* ============ موبايل: ≤ 700px ============ */
+        @media (max-width: 700px) {
+            /* الشريط العلوي يصبح صفين */
+            .top-bar {
+                height: auto;
+                min-height: 55px;
+                padding: 7px 10px;
+                flex-wrap: wrap;
+                gap: 5px;
+            }
+            /* العنوان يملأ السطر الأول كاملاً */
+            .top-bar-center {
+                order: -1;
+                width: 100%;
+                font-size: 13pt !important;
+                padding: 0;
+                text-align: center;
+            }
+            .top-bar-right { gap: 5px; }
+            .top-bar-left  { gap: 5px; }
+            .top-btn { font-size: 10pt; padding: 6px 9px; }
+            /* منطقة العرض تتكيف مع الشريط المتغير الارتفاع */
+            #content-viewer {
+                flex: none;
+                height: calc(100dvh - var(--topbar-h));
+            }
+            body { height: 100dvh; }
+        }
+
+        /* ============ موبايل صغير: ≤ 480px ============ */
+        @media (max-width: 480px) {
+            .top-btn { font-size: 9pt; padding: 5px 7px; gap: 2px; }
+            /* نخفي نص الأزرار ونبقي الأيقونة فقط */
+            #toggleViewBtn .btn-label { display: none; }
+            #commentBtn    .btn-label { display: none; }
+            #downloadBtn   .btn-label { display: none; }
+            #loginBtn      .btn-label { display: none; }
+        }
+
+
+        /* [قارئ التطبيق] */
+        #content-viewer { overflow: auto; padding: 8px; -webkit-overflow-scrolling: touch; }
+        body:not(.interactive-mode) #book-container { width: 100%; max-width: none; align-items: center; margin: 0; }
+        body:not(.interactive-mode) .page-wrapper { flex: none; transform: none !important; margin-bottom: 0 !important; }
+        body.interactive-mode #zoomBtns { display: none; }
+        #zoomBtns { display: contents; }
+
+        @media print {
+            .top-bar { display: none !important; }
+            body { overflow: visible; height: auto; }
+            #content-viewer { padding: 0; background: white; overflow: visible; }
+            #book-container { gap: 0 !important; width: 100%; }
+            .page-wrapper { margin: 0 !important; box-shadow: none !important; border: none !important; }
+        }
+    
+/* [موبايل] شريط الأزرار العلوي لا يتجاوز عرض الشاشة */
+@media (max-width:480px){
+  .top-bar{flex-wrap:wrap; gap:6px; height:auto; min-height:46px; padding-top:4px; padding-bottom:4px;}
+  .top-bar-left,.top-bar-right{flex-wrap:wrap; max-width:100%; min-width:0; gap:6px;}
+}
+</style>
+</head>
+<body>
+
+    <div id="loading-overlay">
+        <div class="spinner"></div>
+        <p>جاري جلب بيانات الكتاب...</p>
+    </div>
+
+    <div class="top-bar">
+        <div class="top-bar-right">
+            <button class="top-btn" onclick="readerBack()">‹ رجوع</button>
+        </div>
+        <div class="top-bar-center" id="bookTitleDisplay"
+             style="font-family: 'Aref Ruqaa'; font-size: 15pt; color: var(--royal-green); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:38vw;"></div>
+        <div class="top-bar-left">
+            <button class="top-btn" id="findBtn" title="بحث في الكتاب" onclick="RoyalFind.open({root:'#book-container'})">🔍</button>
+            <span id="zoomBtns"><button class="top-btn" onclick="readerFont(-1)" title="تصغير">🔍−</button>
+            <button class="top-btn" onclick="readerFont(1)" title="تكبير">🔍+</button></span>
+            <button class="top-btn gold" id="toggleViewBtn" onclick="toggleViewMode()">📱 <span class="btn-label">عرض تفاعلي</span></button>
+        </div>
+    </div>
+
+    <div id="content-viewer">
+        <div id="book-container"></div>
+    </div>
+
+<script>
+    // ===== المتغيرات العامة =====
+    let currentBookData = null;
+    let shareSettings    = null;
+    let shareMediaVault  = {};
+    let viewMode         = 'preview'; // 'preview' أو 'interactive'
+
+    const urlParams = new URLSearchParams(window.location.search);
+    const shareId   = null;
+    if (urlParams.get('mode') === 'interactive') viewMode = 'interactive';
+    else if (!urlParams.get('mode')) { try { if (localStorage.getItem('reader_mode') === 'interactive') viewMode = 'interactive'; } catch (e) {} }
+
+    /**
+     * قارئ الكتاب (يستعمل نفس دوال العرض المنقولة من editor.html و plugins.js):
+     *  • الطريقة 1: «معاينة الكتاب» — صفحات كتاب بأبعاد حقيقية  • الطريقة 2: «عرض تفاعلي» — تطبيق HTML
+     *  المصدر: التطبيق يسلّم الكتاب كاملاً عبر RoyalNative.takePendingBook()، أو معاينة المحرر (bookData في localStorage).
+     */
+    function loadReaderBook() {
+        let raw = '';
+        try { if (window.RoyalNative && RoyalNative.takePendingBook) raw = RoyalNative.takePendingBook(); } catch (e) {}
+        if (raw) { try { return JSON.parse(raw); } catch (e) {} }
+        try {
+            const b = JSON.parse(localStorage.getItem('bookData') || 'null');
+            if (b) { try { const c = JSON.parse(localStorage.getItem('bookData_cover') || '{}'); if (c.cover) b.cover = c.cover; } catch (e) {} }
+            return b;
+        } catch (e) { return null; }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        const b = loadReaderBook();
+        if (!b) { showError('لا يوجد كتاب للعرض.'); return; }
+        currentBookData = b;
+        shareSettings   = { allowDownload: false, allowComment: false };
+        shareMediaVault = b.vault || {};
+        const ov = document.getElementById('loading-overlay'); if (ov) ov.style.display = 'none';
+        const btn = document.getElementById('toggleViewBtn');
+        if (btn) btn.innerHTML = viewMode === 'preview' ? '📱 <span class="btn-label">عرض تفاعلي</span>' : '📄 <span class="btn-label">معاينة الكتاب</span>';
+        renderBook();
+        updateUI();
+    });
+
+    function showError(msg) {
+        const overlay = document.getElementById('loading-overlay');
+        if (overlay) {
+            overlay.innerHTML = `
+                <div class="error-container">
+                    <h2>عذراً!</h2>
+                    <p>${msg}</p>
+                    <button class="top-btn" style="margin-top:20px; width:100%"
+                            onclick="window.location.href='../index.html'">العودة للرئيسية</button>
+                </div>`;
+        }
+    }
+
+    function updateUI() {
+        if (currentBookData) {
+            const t = document.getElementById('bookTitleDisplay');
+            if (t) t.innerText = currentBookData.title || 'بدون عنوان';
+        }
+    }
+
+    // ===== 2. دوال العرض (منقولة بالكامل من editor.html ومُكيَّفة) =====
+
+    function updateFontSize(s) {
+        document.documentElement.style.setProperty('--global-font-size', s + 'pt');
+    }
+
+    function processMediaKeys(text) {
+        return text.replace(/\{وسائط:\s*(.*?)\}/g, (match, key) => {
+            let media = shareMediaVault[key.trim()];
+            if (!media) return `<span style="color:red">[وسائط مفقودة: ${key}]</span>`;
+            if (media.type === 'image')
+                return `<img src="${media.data}" style="max-width:100%; border-radius:8px; display:block; margin:10px auto;">`;
+            let icon = media.type === 'video' ? '🎥' : '🎵';
+            return `<div style="text-align:center; padding:10px; border:1px dashed #ccc; border-radius:8px; margin:10px 0;">
+                        <button class="media-btn">${icon} تشغيل الوسائط: ${key} (متاحة في التطبيق التفاعلي)</button>
+                    </div>`;
+        });
+    }
+
+    function applyStyles(text, footnoteList) {
+        if (!text) return "";
+        let res = text;
+        if (typeof RoyalFeatures !== 'undefined') {
+            for (let feature in RoyalFeatures) {
+                res = RoyalFeatures[feature].execute(res, footnoteList);
+            }
+        }
+        return royalSanitize(processMediaKeys(res));
+    }
+
+    function toArabicNum(n) { return String(n).replace(/[0-9]/g, d => '٠١٢٣٤٥٦٧٨٩'[d]); }
+
+    // دالة التنقل بين الفصول في المعاينة العادية
+    function goToChapterInBook(e, chapterId) {
+        e.preventDefault();
+        const el = document.getElementById(chapterId);
+        if (el) {
+            const wrapper = el.closest('.page-wrapper');
+            if (wrapper) wrapper.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+    }
+
+    // إنشاء صفحة جديدة في حاوية الكتاب (مُكيَّفة من createPage في editor.html)
+    function createPageShare(container, hasHeader, bookData) {
+        const pageStyle = bookData.style || 'style-islamic';
+        const w = document.createElement('div');
+        w.className = 'page-wrapper ' + pageStyle;
+        if (hasHeader) {
+            w.innerHTML = `<div class="page-header">
+                <span>${applyStyles(bookData.title || '', [])}</span>
+                <span>${bookData.date || ''}</span>
+            </div>`;
+        }
+        const b = document.createElement('div');
+        b.className = 'content-body';
+        w.appendChild(b);
+        container.appendChild(w);
+        return b;
+    }
+
+    // [FIX] الإضافة تدفع كائنات {id, text} لا نصوصاً خاماً؛ كانت هذه الدالة تمرّر الكائن إلى applyStyles فينهار عرض أي كتاب
+    // مشارك فيه حواشٍ (text.replace is not a function). نقبل الصيغتين ونرقّم المراجع ونربطها بنص الحاشية.
+    function printFnsShare(body, fns) {
+        let h = '<div class="footnotes-section">';
+        fns.forEach((f, i) => {
+            const o = (typeof f === 'string') ? { id: '', text: f } : (f || {});
+            const n = i + 1;
+            if (o.id) body.querySelectorAll('a[data-fn-pending="' + o.id + '"]').forEach(a => { a.textContent = '(' + n + ')'; a.removeAttribute('data-fn-pending'); });
+            h += `<div${o.id ? ' id="fnbody-' + o.id + '"' : ''}>[${n}] ${applyStyles(o.text || '', [])}</div>`;
+        });
+        body.innerHTML += h + '</div>';
+    }
+
+    // ===== المعاينة العادية: نفس buildBook() من editor.html بالكامل =====
+    function buildBookPreview(bookData) {
+        // ضبط متغيرات CSS
+        const fontSize = bookData.size || bookData.fontSize || 20;
+        updateFontSize(fontSize);
+
+        // تطبيع لون الخلفية (نفس منطق editor.html في window.onload)
+        let bgColor = bookData.color || bookData.bgColor || '#FFFDD0';
+        if (!bgColor.startsWith('#')) bgColor = '#' + bgColor;
+        document.documentElement.style.setProperty('--global-page-bg', bgColor);
+
+        const container = document.getElementById('book-container');
+        container.innerHTML = '';
+
+        // صفحة الغلاف
+        const coverPageBody = createPageShare(container, false, bookData);
+        coverPageBody.parentElement.classList.add('cover-page');
+        const img = bookData.cover || bookData.coverImg || '';
+        if (img) coverPageBody.parentElement.style.backgroundImage = `url('${img}')`;
+
+        coverPageBody.innerHTML = `<div style="width:100%; margin-top: -40mm;">
+            <div style="font-size:55pt; font-family:'Aref Ruqaa'; margin-bottom: 25mm; line-height:1.1;">${applyStyles(bookData.title || '', [])}</div>
+            <div style="font-size:30pt; margin-bottom: 15px; color: #4a3f35;">${applyStyles(bookData.author || '', [])}</div>
+            <div style="font-size:20pt; color: #777;">${bookData.date || ''}</div>
+        </div>`;
+
+        let rawText = bookData.text || bookData.t || '';
+        rawText = rawText.replace(/\[«([\s\S]+?)»\]\{([\s\S]*?)\}\[اقتباس:\s*([\s\S]*?)\]/g, m => m.replace(/\n/g, '<br>'));
+
+        const lines = rawText.split('\n');
+        let currentBody = null;
+        let currentFns  = [];
+        let tocItems    = [];
+        let chapterCounter = 0;
+
+        lines.forEach(line => {
+            if (!line.trim() && !currentBody) return;
+            if (line.startsWith('# ')) {
+                if (currentBody && currentFns.length > 0) printFnsShare(currentBody, currentFns);
+                currentFns = [];
+                currentBody = createPageShare(container, true, bookData);
+                chapterCounter++;
+                let hText = line.replace('# ', '');
+                tocItems.push({ title: hText, ch: chapterCounter });
+                let h = document.createElement('h1');
+                h.id = 'chapter-' + chapterCounter;
+                h.style.textAlign  = 'center';
+                h.style.fontFamily = "'Aref Ruqaa'";
+                h.style.marginBottom = '10mm';
+                h.innerHTML = applyStyles(hText, []);
+                currentBody.appendChild(h);
+            } else {
+                if (!currentBody) currentBody = createPageShare(container, true, bookData);
+                let d = document.createElement('div');
+                d.style.whiteSpace  = 'pre-wrap';
+                d.style.marginBottom = '5px';
+                d.innerHTML = line.trim() === "" ? '&nbsp;' : applyStyles(line, currentFns);
+                currentBody.appendChild(d);
+                if (currentBody.scrollHeight > currentBody.clientHeight + 5) {
+                    if (currentBody.childNodes.length > 1) {
+                        currentBody.removeChild(d);
+                        currentBody = createPageShare(container, true, bookData);
+                        currentBody.appendChild(d);
+                    } else {
+                        currentBody.style.overflow = "visible";
+                    }
+                }
+            }
+        });
+
+        if (currentBody && currentFns.length > 0) printFnsShare(currentBody, currentFns);
+
+        // فهرس المحتويات
+        if (tocItems.length > 0) {
+            let p = createPageShare(container, true, bookData);
+            let html = `<div class="toc-title">فهرس المحتويات</div>`;
+            tocItems.forEach(item => {
+                html += `<div class="toc-item">
+                    <a href="#chapter-${item.ch}"
+                       onclick="goToChapterInBook(event, 'chapter-${item.ch}')"
+                       class="toc-link">
+                        <span class="toc-text">${applyStyles(item.title, [])}</span>
+                        <span class="toc-page">الفصل ${item.ch}</span>
+                    </a>
+                </div>`;
+            });
+            p.innerHTML = html;
+        }
+
+        // الخلفيات المخصصة للصفحات
+        const customBgs = bookData.customBgs || {};
+        let allPages = document.querySelectorAll('.page-wrapper');
+        for (let pNum in customBgs) {
+            let idx = parseInt(pNum) - 1;
+            if (allPages[idx]) {
+                allPages[idx].classList.remove('style-islamic', 'style-classic', 'style-floral', 'style-royal', 'style-minimal');
+                allPages[idx].classList.add('style-clean');
+                allPages[idx].style.setProperty('background-image',    `url('${customBgs[pNum]}')`, 'important');
+                allPages[idx].style.setProperty('background-size',     'cover',   'important');
+                allPages[idx].style.setProperty('background-position', 'center',  'important');
+                allPages[idx].style.setProperty('background-repeat',   'no-repeat', 'important');
+            }
+        }
+    }
+
+    // ===== المعاينة التفاعلية: نفس exportInteractiveBook() من editor.html مُضمَّنة في iframe =====
+    function buildInteractiveView(bookData) {
+        const content    = bookData.text || bookData.t || '';
+        const vaultData  = shareMediaVault;
+
+        // بناء كود RoyalFeatures للتضمين
+        let featuresStr = "const RoyalFeatures = {";
+        if (typeof RoyalFeatures !== 'undefined') {
+            for (let f in RoyalFeatures) {
+                featuresStr += `"${f}": { css: \`${RoyalFeatures[f].css}\`, execute: ${RoyalFeatures[f].execute.toString()} },`;
+            }
+        }
+        featuresStr += "};";
+        let vaultDataStr = JSON.stringify(vaultData).replace(/</g, '\\u003c');
+
+        // بناء HTML التطبيق التفاعلي (نسخة طبق الأصل من exportInteractiveBook)
+        let interactiveHTML = `<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>${royalEscapeHtml(bookData.title || 'تطبيق القراءة')}</title>
+    <style>
+        @font-face { font-family: 'Amiri'; src: url('fonts/Amiri-Regular.ttf') format('truetype'); }
+        @font-face { font-family: 'Aref Ruqaa'; src: url('fonts/ArefRuqaa-Regular.ttf') format('truetype'); }
+        :root { --bg: ${bookData.color || '#FFFDD0'}; --text: #333; --accent: var(--rt-a2,#b8860b); --nav-bg: #f8f9fa; --border: #e1e4e8; --btn-bg: #fff; }
+        body.dark-mode { --bg: #121212; --text: #e0e0e0; --accent: #d4af37; --nav-bg: #1e1e1e; --border: #333; --btn-bg: #2c2c2c; }
+        * { box-sizing: border-box; }
+        body { margin: 0; padding: 0; background-color: var(--bg); color: var(--text); font-family: 'Amiri', serif; transition: background-color 0.3s, color 0.3s; }
+        header { display: flex; justify-content: space-between; align-items: center; padding: 15px 20px; background: var(--nav-bg); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 100; box-shadow: 0 2px 10px rgba(0,0,0,0.05); }
+        .header-title { font-family: 'Aref Ruqaa'; font-size: 18pt; color: var(--accent); font-weight: bold; margin: 0 15px; text-align: center; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .nav-btn { background: var(--btn-bg); border: 1px solid var(--border); color: var(--text); font-family: 'Amiri'; font-size: 14pt; padding: 8px 15px; border-radius: 8px; cursor: pointer; transition: 0.2s; margin: 0 5px; }
+        .nav-btn:hover { border-color: var(--accent); color: var(--accent); }
+        .sidebar { position: fixed; right: -320px; width: 320px; top: 0; bottom: 0; background: var(--nav-bg); border-left: 1px solid var(--border); transition: right 0.3s ease; z-index: 200; overflow-y: auto; padding: 20px 0; box-shadow: -5px 0 15px rgba(0,0,0,0.1); }
+        .sidebar.open { right: 0; }
+        .sidebar-title { font-family: 'Aref Ruqaa'; font-size: 20pt; color: var(--accent); text-align: center; margin-bottom: 20px; border-bottom: 1px dashed var(--border); padding-bottom: 15px; }
+        .toc-item { display: block; width: 100%; text-align: right; background: none; border: none; font-family: 'Amiri'; font-size: 15pt; padding: 12px 20px; cursor: pointer; color: var(--text); border-bottom: 1px solid var(--border); transition: 0.2s; }
+        .toc-item:hover, .toc-item.active { background: rgba(184, 134, 11, 0.1); color: var(--accent); border-right: 4px solid var(--accent); }
+        .overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 150; backdrop-filter: blur(2px); }
+        .overlay.open { display: block; }
+        .reader-container { max-width: 900px; margin: 0 auto; padding: 40px 20px; min-height: 80vh; }
+        .chapter-content { font-size: ${bookData.size || 20}pt; line-height: 2.2; }
+        h1 { font-family: 'Aref Ruqaa'; color: var(--accent); text-align: center; margin-top: 40px; border-bottom: 2px dashed var(--border); padding-bottom: 20px; margin-bottom: 30px; font-size: 2em; }
+        .reader-cover { text-align: center; margin-bottom: 40px; padding-bottom: 40px; border-bottom: 2px solid var(--accent); }
+        .reader-cover img { max-width: 100%; border-radius: 12px; margin-bottom: 25px; box-shadow: 0 10px 20px rgba(0,0,0,0.1); }
+        .reader-author { font-size: 1.2em; color: #888; margin-top: 15px; }
+        .bottom-nav { display: flex; justify-content: space-between; align-items: center; max-width: 900px; margin: 0 auto 50px auto; padding: 20px; border-top: 2px solid var(--border); }
+        .interactive-img { max-width: 100%; height: auto; border-radius: 12px; display: block; margin: 25px auto; box-shadow: 0 5px 15px rgba(0,0,0,0.1); }
+        .media-btn { background: var(--accent); color: #fff; border: none; padding: 10px 25px; border-radius: 25px; font-family: 'Amiri'; cursor: pointer; font-size: 15pt; transition: 0.2s; box-shadow: 0 4px 6px rgba(0,0,0,0.2); margin: 15px auto; display: inline-block; }
+        .media-btn:hover { filter: brightness(1.1); transform: scale(1.05); }
+        #mediaModal { position: fixed; inset: 0; background: rgba(0,0,0,0.95); z-index: 9999; display: none; align-items: center; justify-content: center; flex-direction: column; }
+        .close-modal { position: absolute; top: 20px; right: 30px; color: white; font-size: 35pt; cursor: pointer; border: none; background: none; }
+        #mediaContainer { width: 95%; max-width: 800px; text-align: center; }
+        video, audio { width: 100%; border-radius: 10px; outline: none; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+        <style id="dynamic-styles"><\/style>
+    </style>
+</head>
+<body>
+    <header>
+        <div><button class="nav-btn" onclick="toggleSidebar()">☰ الفهرس</button></div>
+        <div class="header-title">${royalEscapeHtml(bookData.title || 'كتاب تفاعلي')}</div>
+        <div style="display:flex;">
+            <button class="nav-btn" onclick="changeFontSize(2)">A+</button>
+            <button class="nav-btn" onclick="changeFontSize(-2)">A-</button>
+            <button class="nav-btn" onclick="toggleDarkMode()" title="الوضع الليلي">🌙</button>
+        </div>
+    </header>
+
+    <div class="sidebar" id="sidebar">
+        <div class="sidebar-title">فهرس المحتويات</div>
+        <div id="toc-container"></div>
+    </div>
+    <div class="overlay" id="overlay" onclick="toggleSidebar()"></div>
+
+    <div class="reader-container">
+        <div id="chapter-content" class="chapter-content">جاري التحميل...</div>
+    </div>
+
+    <div class="bottom-nav">
+        <button class="nav-btn" id="btn-prev" onclick="navigateChapter(-1)">▶ الفصل السابق</button>
+        <span id="page-indicator" style="font-family:'Amiri'; font-size:14pt; color:var(--text); font-weight:bold;"></span>
+        <button class="nav-btn" id="btn-next" onclick="navigateChapter(1)">الفصل التالي ◀</button>
+    </div>
+
+    <div id="mediaModal">
+        <button class="close-modal" onclick="closeMedia()">✖</button>
+        <div id="mediaContainer"></div>
+    </div>
+
+    <script>
+        ${ROYAL_SANITIZER_SRC}
+        ${featuresStr}
+        const vault = ${vaultDataStr};
+        const rawContent = ${royalJsLiteral(content)};
+        const coverImg = ${royalJsLiteral(bookData.cover || '')};
+        const bTitle = ${royalJsLiteral(bookData.title || '')};
+        const bAuthor = ${royalJsLiteral(bookData.author || '')};
+        const bDate = ${royalJsLiteral(bookData.date || '')};
+
+        let chapters = []; let currentChapterIndex = 0; let baseFontSize = ${bookData.size || 20};
+
+        function applyStyles(text, fns) {
+            let res = text;
+            if(typeof RoyalFeatures !== 'undefined') { for(let f in RoyalFeatures) { res = RoyalFeatures[f].execute(res, fns); } }
+            res = res.replace(/\\{وسائط:\\s*(.*?)\\}/g, (match, key) => {
+                let media = vault[key.trim()];
+                if(!media) return '<span style="color:red">[وسائط مفقودة: '+key+']</span>';
+                if(media.type === 'image') return '<img src="'+media.data+'" class="interactive-img">';
+                let icon = media.type === 'video' ? '🎥 فيديو' : '🎵 صوت';
+                return '<div style="text-align:center; margin: 20px 0;"><button class="media-btn" onclick="playMedia(\\''+key.trim()+'\\')">'+icon+' | تشغيل: '+key+'</button></div>';
+            });
+            return royalSanitize(res);
+        }
+
+        let dynStyle = ""; if(typeof RoyalFeatures !== 'undefined') { for(let f in RoyalFeatures) { if(RoyalFeatures[f].css) dynStyle += RoyalFeatures[f].css + "\\n"; } }
+        document.head.innerHTML += "<style>" + dynStyle + "</style>";
+
+        function buildBookData() {
+            let coverHtml = '<div class="reader-cover">'; if(coverImg) coverHtml += '<img src="' + coverImg + '">';
+            coverHtml += '<h1>' + applyStyles(bTitle, []) + '</h1>';
+            coverHtml += '<div class="reader-author">' + applyStyles(bAuthor, []) + ' <br><span style="font-size:0.8em; color:gray;">' + bDate + '</span></div></div>';
+            chapters.push({ title: "الغلاف ومعلومات الكتاب", html: coverHtml });
+
+            let lines = rawContent.split('\\n'); let currentFns = []; let currentHtml = ""; let currentTitle = "مقدمة"; let hasContent = false;
+
+            lines.forEach(line => {
+                if(line.startsWith('# ')) {
+                    if(hasContent || currentHtml !== "") {
+                        if(currentFns.length > 0) {
+                            currentHtml += '<div style="border-top:1px solid var(--border); margin-top:40px; padding-top:15px; font-size:0.8em; color:gray;">';
+                            currentFns.forEach((f, i) => currentHtml += '<div style="margin-bottom:8px;">[' + (i+1) + '] ' + applyStyles((typeof f === 'string' ? f : ((f && f.text) || '')), []) + '</div>');
+                            currentHtml += '</div>'; currentFns = [];
+                        }
+                        chapters.push({ title: currentTitle, html: currentHtml });
+                    }
+                    currentTitle = line.replace('# ', '').trim();
+                    currentHtml = '<h1>' + applyStyles(currentTitle, []) + '</h1>';
+                    hasContent = true;
+                } else {
+                    if(line.trim() !== "") {
+                        currentHtml += '<div style="white-space: pre-wrap; margin-bottom:15px;">' + applyStyles(line, currentFns) + '</div>';
+                        hasContent = true;
+                    } else if (hasContent) { currentHtml += '<br>'; }
+                }
+            });
+
+            if(hasContent || currentHtml !== "") {
+                if(currentFns.length > 0) {
+                    currentHtml += '<div style="border-top:1px solid var(--border); margin-top:40px; padding-top:15px; font-size:0.8em; color:gray;">';
+                    currentFns.forEach((f, i) => currentHtml += '<div style="margin-bottom:8px;">[' + (i+1) + '] ' + applyStyles((typeof f === 'string' ? f : ((f && f.text) || '')), []) + '</div>');
+                    currentHtml += '</div>';
+                }
+                chapters.push({ title: currentTitle, html: currentHtml });
+            }
+        }
+
+        function renderTOC() {
+            let tocContainer = document.getElementById('toc-container'); let html = '';
+            chapters.forEach((ch, i) => { html += '<button class="toc-item" onclick="goToChapter('+i+')">'+ch.title+'</button>'; });
+            tocContainer.innerHTML = html;
+        }
+
+        function goToChapter(index) {
+            currentChapterIndex = index;
+            document.getElementById('chapter-content').innerHTML = chapters[index].html;
+            document.querySelectorAll('.toc-item').forEach((btn, i) => { btn.className = 'toc-item' + (i === index ? ' active' : ''); });
+            document.getElementById('btn-prev').style.visibility = index === 0 ? 'hidden' : 'visible';
+            document.getElementById('btn-next').style.visibility = index === chapters.length - 1 ? 'hidden' : 'visible';
+            document.getElementById('page-indicator').innerText = (index + 1) + " / " + chapters.length;
+            window.scrollTo({ top: 0, behavior: 'smooth' }); toggleSidebar(true);
+        }
+
+        function navigateChapter(dir) { let newIndex = currentChapterIndex + dir; if(newIndex >= 0 && newIndex < chapters.length) goToChapter(newIndex); }
+        function toggleSidebar(forceClose = false) { let sidebar = document.getElementById('sidebar'); let overlay = document.getElementById('overlay'); if(forceClose || sidebar.classList.contains('open')) { sidebar.classList.remove('open'); overlay.classList.remove('open'); } else { sidebar.classList.add('open'); overlay.classList.add('open'); } }
+        function toggleDarkMode() { document.body.classList.toggle('dark-mode'); }
+        function changeFontSize(amount) { baseFontSize += amount; if(baseFontSize < 12) baseFontSize = 12; if(baseFontSize > 40) baseFontSize = 40; document.getElementById('chapter-content').style.fontSize = baseFontSize + 'pt'; }
+
+        function playMedia(key) {
+            let media = vault[key]; if(!media) return;
+            let container = document.getElementById('mediaContainer');
+            if(media.type === 'video') { container.innerHTML = '<video controls autoplay><source src="' + media.data + '"></video>'; }
+            else if(media.type === 'audio') { container.innerHTML = '<audio controls autoplay><source src="' + media.data + '"></audio>'; }
+            document.getElementById('mediaModal').style.display = 'flex';
+        }
+
+        function closeMedia() { document.getElementById('mediaContainer').innerHTML = ''; document.getElementById('mediaModal').style.display = 'none'; }
+
+        buildBookData(); renderTOC(); goToChapter(0);
+    <\/script>
+</body>
+</html>`;
+
+        // تضمين HTML التفاعلي داخل iframe باستخدام document.write
+        // (يضمن أن الروابط النسبية مثل الخطوط تُحلَّل نسبةً لصفحة الأصل)
+        const container = document.getElementById('book-container');
+        container.innerHTML = '';
+
+        const frame = document.createElement('iframe');
+        frame.id = 'interactive-frame';
+        container.appendChild(frame);
+
+        const doc = frame.contentDocument || frame.contentWindow.document;
+        doc.open();
+        doc.write(interactiveHTML);
+        doc.close();
+    }
+
+    // ===== 3. المنطق الرئيسي للتبديل والعرض =====
+
+    function renderBook() {
+        if (!document.getElementById('book-container') || !currentBookData) return;
+
+        if (viewMode === 'preview') {
+            document.body.classList.remove('interactive-mode');
+            // نُعطي المتصفح إطار رسم واحد بعد إخفاء overlay لكي يحسب أبعاد mm→px
+            // قبل أن تبدأ buildBookPreview في قراءة scrollHeight/clientHeight
+            requestAnimationFrame(() => {
+                requestAnimationFrame(() => {
+                    buildBookPreview(currentBookData);
+                });
+            });
+        } else {
+            document.body.classList.add('interactive-mode');
+            buildInteractiveView(currentBookData);
+        }
+    }
+
+    function toggleViewMode() {
+        viewMode = (viewMode === 'preview') ? 'interactive' : 'preview';
+        try { localStorage.setItem('reader_mode', viewMode); } catch (e) {}
+        const btn = document.getElementById('toggleViewBtn');
+        if (btn) btn.innerHTML = viewMode === 'preview' ? '📱 <span class="btn-label">عرض تفاعلي</span>' : '📄 <span class="btn-label">معاينة الكتاب</span>';
+        // نستدعي renderBook مباشرة (التأخير بالـ rAF موجود داخله للوضع العادي)
+        renderBook();
+    }
+
+    // ===== 4. دوال أخرى (محافظ عليها من share.html الأصلي) =====
+
+    function readerBack() {
+        try { if (window.RoyalNative && RoyalNative.route) { RoyalNative.route(location.origin + '/assets/site/index.html'); return; } } catch (e) {}
+        if (history.length > 1) history.back(); else location.href = 'index.html';
+    }
+    function readerFont(d) {
+        if (viewMode === 'preview') {                              // صفحات الكتاب: تكبير/تصغير العرض كملف PDF
+            _zoomMul = Math.max(1, Math.min(4, _zoomMul * (d > 0 ? 1.25 : 0.8)));
+            scaleBookPages();
+        }
+    }
+    function readerToggle() { toggleViewMode(); }
+
+    // ============================================================
+    // RESPONSIVE: ضبط ارتفاع الشريط العلوي وتحجيم صفحات الكتاب
+    // ============================================================
+
+    function updateTopbarHeight() {
+        const tb = document.querySelector('.top-bar');
+        if (!tb) return;
+        const h = tb.offsetHeight;
+        document.documentElement.style.setProperty('--topbar-h', h + 'px');
+        const viewer = document.getElementById('content-viewer');
+        if (viewer) viewer.style.height = `calc(100dvh - ${h}px)`;
+    }
+
+    let _zoomMul = 1;           // تكبير يدوي فوق «ملاءمة العرض»
+    function scaleBookPages() {
+        if (viewMode === 'interactive') return;
+        const viewer = document.getElementById('content-viewer');
+        const pages  = document.querySelectorAll('.page-wrapper');
+        if (!pages.length || !viewer) return;
+        pages.forEach(p => { p.style.zoom = ''; });
+        const pageW = pages[0].offsetWidth;                       // 250mm بالبكسل
+        if (pageW <= 0) return;
+        const fit = (viewer.clientWidth - 16) / pageW;            // ملاءمة عرض الشاشة
+        const z = Math.max(0.1, Math.min(3, fit * _zoomMul));
+        pages.forEach(p => { p.style.zoom = z; });
+        const container = document.getElementById('book-container');
+        if (container) container.style.gap = Math.max(8, 24 * Math.min(1, z)) + 'px';
+    }
+
+    // ── ضبط مقياس الكتاب ──
+    function runAfterRender() {
+        updateTopbarHeight();
+        // نعطي المتصفح 3 إطارات لحساب أبعاد mm قبل التحجيم
+        requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(scaleBookPages)));
+    }
+
+    // تحديث عند تغيير حجم النافذة
+    window.addEventListener('resize', () => {
+        updateTopbarHeight();
+        scaleBookPages();
+    });
+    window.visualViewport?.addEventListener('resize', () => {
+        updateTopbarHeight();
+        scaleBookPages();
+    });
+
+    // نُغلّف renderBook لنُنفّذ runAfterRender بعدها تلقائياً
+    const _originalRenderBook = renderBook;
+    renderBook = function() {
+        _originalRenderBook();
+        // نجدول بعد انتهاء الـ requestAnimationFrame الداخلي في renderBook
+        setTimeout(runAfterRender, 150);
+    };
+
+    // تشغيل أولي بعد التحميل
+    document.addEventListener('DOMContentLoaded', () => {
+        setTimeout(runAfterRender, 400);
+    });
+
+</script>
+
+<script>window.addEventListener('load',function(){try{RoyalProgress.init({key:(currentBookData&&currentBookData.id)||'reader'})}catch(e){}});</script>
+</body>
+</html>
