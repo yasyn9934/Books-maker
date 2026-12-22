@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<title>بصمة أثر</title>
+<meta property="og:site_name" content="بصمة أثر"><meta property="og:title" content="بصمة أثر"><meta property="og:description" content="اكتب، شارك، واترك أثراً.">
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0d0c09;color:#efe7cf;font-family:Tahoma,system-ui,sans-serif;padding:18px}
+.card{width:100%;max-width:420px;background:#1a1710;border:1px solid #3a3320;border-radius:22px;overflow:hidden;box-shadow:0 20px 60px #000a}
+.cover{width:100%;aspect-ratio:16/10;object-fit:cover;display:block;background:#241f12}.body{padding:18px 20px 22px}
+.kind{display:inline-block;font-size:12px;color:#111;background:#c9a227;border-radius:20px;padding:3px 12px;margin-bottom:10px;font-weight:bold}
+h1{font-size:22px;margin:0 0 8px;line-height:1.5;color:#e6c864}p{margin:0 0 14px;line-height:1.8;color:#cfc7ae;font-size:16px}
+.owner{display:flex;align-items:center;gap:8px;font-size:14px;color:#9e9780;margin-bottom:16px}.owner img{width:26px;height:26px;border-radius:50%;object-fit:cover}
+.btn{display:block;text-align:center;text-decoration:none;padding:14px;border-radius:14px;font-weight:bold;font-size:16px;margin-top:10px}
+.pri{background:#c9a227;color:#111}.sec{border:1px solid #5b5130;color:#e6c864}.brand{text-align:center;margin-top:14px;font-size:13px;color:#7d775f}
+.skeleton{height:160px;background:linear-gradient(90deg,#241f12,#2e2818,#241f12);background-size:200% 100%;animation:s 1.2s infinite}@keyframes s{to{background-position:-200% 0}}
+</style></head><body>
+<!--
+  صفحة واحدة مرنة تعرض كل روابط المشاركة: تقرأ الرمز من ?t= وتجلب المعاينة من Firebase (linkPreview/{رمز}).
+  ملفات l/{رمز}/ التي يولّدها الخادم ليست إلا «أعواد» صغيرة فيها وسوم og: لروبوتات واتساب/تيليجرام (لا تشغّل جافاسكربت)
+  ثم تحوّل الزائر إلى هذه الصفحة. فكل تعديل في التصميم يُنجز هنا مرة واحدة.
+-->
+<div class="card" id="card"><div class="skeleton"></div><div class="body"><h1>جاري التحميل…</h1></div></div>
+<script src="../firebase-config.js"></script>
+<script>
+(function () {
+  var E = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  var PKG = window.ROYAL_PACKAGE || 'com.newApp.newApp';
+  var SITE = location.origin + location.pathname.replace(/l\/(index\.html)?$/, '');
+  var token = (new URLSearchParams(location.search).get('t') || '').replace(/[^A-Za-z0-9]/g, '');
+  var card = document.getElementById('card');
+  function show(d, tk) {
+    var img = d.im || d.av || '';
+    var intent = 'intent://l/' + tk + '#Intent;scheme=basma;package=' + PKG + ';end', appUri = 'basma://l/' + tk;
+    var web = d.sid ? SITE + 's/index.html?id=' + encodeURIComponent(d.sid) : '';
+    document.title = (d.ti || 'بصمة أثر') + ' — بصمة أثر';
+    card.innerHTML = (img ? '<img class="cover" src="' + E(img) + '" alt="">' : '')
+      + '<div class="body">' + (d.kn ? '<span class="kind">' + E(d.kn) + '</span>' : '') + '<h1>' + E(d.ti) + '</h1><p>' + E(d.ds) + '</p>'
+      + (d.ow ? '<div class="owner">' + (d.av ? '<img src="' + E(d.av) + '" alt="">' : '') + '<span>' + E(d.ow) + '</span></div>' : '')
+      + (tk ? '<a class="btn pri" id="open" href="' + E(intent) + '">فتح في التطبيق</a>' : '')
+      + (web ? '<a class="btn sec" href="' + E(web) + '">فتح في الموقع</a>' : '')
+      + (window.ROYAL_APK_URL ? '<a class="btn sec" href="' + E(window.ROYAL_APK_URL) + '">تحميل التطبيق</a>' : '')
+      + '<div class="brand">بصمة أثر</div></div>';
+    if (tk) {
+      var ua = navigator.userAgent || '';
+      if (/Android/i.test(ua)) setTimeout(function () { location.href = intent; }, 80);
+      else if (/iPhone|iPad/i.test(ua)) document.getElementById('open').href = appUri;
+    }
+  }
+  if (!/^[A-Za-z0-9]{12,24}$/.test(token)) return show({ ti: 'بصمة أثر', ds: 'اكتب، شارك، واترك أثراً.' }, '');
+  var db = (window.ROYAL_FIREBASE && window.ROYAL_FIREBASE.databaseURL) || '';
+  fetch(db + '/linkPreview/' + token + '.json').then(function (r) { return r.json(); }).then(function (p) {
+    if (!p) return show({ ti: 'الرابط غير متاح', ds: 'ربما أُلغي هذا الرابط أو انتهت صلاحيته.' }, '');
+    show(p, token);
+  }).catch(function () { show({ ti: 'تعذّر التحميل', ds: 'تحقق من الاتصال وأعد المحاولة.' }, ''); });
+})();
+</script></body></html>
